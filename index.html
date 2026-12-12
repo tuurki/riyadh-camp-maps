@@ -3,8 +3,8 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cut">
-  <title>خريطة الرياض البرية</title>
-  <meta name="description" content="خريطة تفاعلية لمواقع البر حول الرياض: جبال، أودية، آبار، نفود، مواقع أثرية وطرق صحراوية.">
+  <title>الخرائط البرية</title>
+  <meta name="description" content="خرائط تفاعلية لمواقع البر في الرياض وحائل: جبال، أودية، روضات، آبار، نفود، مواقع أثرية وطرق صحراوية.">
   <meta name="theme-color" content="#ffffff">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -28,6 +28,8 @@
       </div>
       <button id="langToggle" class="lang-btn" aria-label="Language">EN</button>
     </div>
+
+    <div class="map-switch" id="mapSwitch" role="group"></div>
 
     <div class="chips" id="chips" role="group"></div>
 
@@ -53,7 +55,7 @@
 
     <footer class="panel-foot">
       <span data-i18n="sourceLabel">المصدر:</span>
-      <a id="sourceLink" target="_blank" rel="noopener" data-i18n="sourceName">خريطة الرياض البرية (Google My Maps)</a>
+      <a id="sourceLink" target="_blank" rel="noopener">خريطة الرياض البرية (Google My Maps)</a>
     </footer>
   </aside>
 
@@ -90,6 +92,14 @@
         <div class="layer-title" data-i18n="overlays">طبقات إضافية</div>
         <label class="check"><input type="checkbox" id="showLabels"> <span data-i18n="labelsLayer">أسماء المواقع على الخريطة</span></label>
       </div>
+    </div>
+  </div>
+
+  <div id="chooser" class="chooser" hidden role="dialog" aria-modal="true" aria-labelledby="chooserTitle">
+    <div class="chooser-card">
+      <h1 id="chooserTitle" data-i18n="chooseMap">اختر الخريطة</h1>
+      <p data-i18n="chooseMapSub">أي خريطة برية تريد أن تتصفح؟ يمكنك التبديل بينها في أي وقت من أعلى القائمة.</p>
+      <div id="chooserOpts" class="chooser-opts"></div>
     </div>
   </div>
 

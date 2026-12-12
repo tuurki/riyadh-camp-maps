@@ -60,9 +60,11 @@ def main():
     src = json.loads(SRC.read_text(encoding="utf-8"))
 
     # Reference towns for "near ..." labels: the map's towns plus the major cities.
-    places = json.loads((ROOT / "data" / "places.json").read_text(encoding="utf-8"))
-    towns_ci = [i for i, c in enumerate(places["meta"]["categories"]) if c["key"] == "towns"][0]
-    towns = [(p[0], (p[2], p[3])) for p in places["points"] if p[1] == towns_ci and p[0]]
+    towns = []
+    for f in sorted((ROOT / "data").glob("places-*.json")):  # towns from every wild map (Riyadh, Hail, ...)
+        places = json.loads(f.read_text(encoding="utf-8"))
+        towns_ci = [i for i, c in enumerate(places["meta"]["categories"]) if c["key"] == "towns"][0]
+        towns += [(p[0], (p[2], p[3])) for p in places["points"] if p[1] == towns_ci and p[0]]
     regions = json.loads((ROOT / "data" / "regions.json").read_text(encoding="utf-8"))
     towns += [(c["ar"], (c["lat"], c["lng"])) for c in regions["cities"]]
 

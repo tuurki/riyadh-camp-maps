@@ -7,7 +7,10 @@
   const I18N = {
     ar: {
       dir: 'rtl', other: 'EN',
-      title: 'خريطة الرياض البرية',
+      title: 'الخرائط البرية',
+      mapTitle: m => `خريطة ${m.ar} البرية`,
+      chooseMap: 'اختر الخريطة', chooseMapSub: 'أي خريطة برية تريد أن تتصفح؟ يمكنك التبديل بينها في أي وقت من أعلى القائمة.',
+      mapCount: n => `${fmtNum(n.toLocaleString('en'))} موقع`, mapLabel: 'الخريطة',
       searchPlaceholder: 'ابحث عن ماء سبيل، روضة، جبل، محمية، مدينة…',
       all: 'الكل', inView: 'في نطاق الخريطة',
       sortRelevance: 'الأقرب للبحث', sortDistance: 'الأقرب', sortName: 'أبجدي',
@@ -75,7 +78,10 @@
     },
     en: {
       dir: 'ltr', other: 'ع',
-      title: 'Riyadh Wild Map',
+      title: 'Saudi Wild Maps',
+      mapTitle: m => `${m.en} Wild Map`,
+      chooseMap: 'Choose a map', chooseMapSub: 'Which wild map would you like to browse? You can switch at any time from the top of the panel.',
+      mapCount: n => `${n.toLocaleString('en')} places`, mapLabel: 'Map',
       searchPlaceholder: 'Search water points, rawdas, reserves, cities…',
       all: 'All', inView: 'In map view',
       sortRelevance: 'Best match', sortDistance: 'Nearest', sortName: 'A–Z',
@@ -291,6 +297,7 @@
     count: $('resultCount'), inView: $('inView'), sort: $('sort'), list: $('list'), empty: $('empty'),
     detail: $('detail'), lang: $('langToggle'), source: $('sourceLink'), toast: $('toast'), loading: $('loading'),
     locate: $('locate'), layerBtn: $('layerBtn'), layerMenu: $('layerMenu'), basemaps: $('basemaps'),
+    mapSwitch: $('mapSwitch'), chooser: $('chooser'), chooserOpts: $('chooserOpts'),
     showLabels: $('showLabels'), compass: $('compass'), compassMenu: $('compassMenu'), dirGrid: $('dirGrid'), needle: $('needle'), handle: $('sheetHandle'), zoomIn: $('zoomIn'), zoomOut: $('zoomOut'),
   };
   const isMobile = () => window.matchMedia('(max-width: 720px)').matches;
@@ -305,6 +312,7 @@
     userLoc: null,
     userAcc: null,
     basemap: store.get('basemapChoice', 'terrain'),
+    map: store.get('map', null),   // active wild map: 'riyadh' | 'hail'
     labels: store.get('labels', false),
   };
   let CATS = [];
@@ -315,7 +323,8 @@
   let reserves = [];       // reserve items
   let reserveInfo = null;  // reserves.json (general rules, date)
   let sabilSource = null;  // Google Maps list URL
-  let FIRST_EXTRA = 0;     // index of the first category not from the Google My Maps export
+  let FIRST_EXTRA = 0;
+  let MAPS = [];           // data/maps.json: the wild maps (key, names, source, bounds)     // index of the first category not from the Google My Maps export
   let results = [];
   let rendered = 0;
   const PAGE = 60;
@@ -450,14 +459,15 @@
   }
 
   async function load() {
-    const [places, lines, regions, res, sabil] = await Promise.all([
-      fetchJSON('data/places.json'), fetchJSON('data/lines.json'),
+    MAPS = (await fetchJSON('data/maps.json')).maps;
+    const [mapData, regions, res, sabil] = await Promise.all([
+      Promise.all(MAPS.map(m => Promise.all([fetchJSON(`data/places-${m.key}.json`), fetchJSON(`data/lines-${m.key}.json`)]))),
       fetchJSON('data/regions.json', true), fetchJSON('data/reserves.json', true), fetchJSON('data/sabil.json', true),
     ]);
-    FIRST_EXTRA = places.meta.categories.length;
-    CATS = [...places.meta.categories, ...EXTRA_CATS];
+    const cats0 = mapData[0][0].meta.categories;
+    FIRST_EXTRA = cats0.length;
+    CATS = [...cats0, ...EXTRA_CATS];
     CATS.forEach((c, i) => { c.i = i; CAT[c.key] = c; });
-    els.source.href = places.meta.source;
     const savedKeys = store.get('catKeys', null);
     state.cats = new Set(savedKeys ? CATS.filter(c => savedKeys.includes(c.key)).map(c => c.i) : CATS.map(c => c.i));
     // Categories added after a visitor saved their filter start switched on.
@@ -465,9 +475,19 @@
     if (seen) CATS.forEach(c => { if (!seen.includes(c.key)) state.cats.add(c.i); });
     store.set('catSeen', CATS.map(c => c.key));
 
+    MAPS.forEach((m, mi) => loadWildMap(m.key, mapData[mi][0], mapData[mi][1]));
+
+    if (regions) loadRegions(regions);
+    if (res) loadReserves(res);
+    if (sabil) loadSabil(sabil);
+  }
+
+  // One Google My Maps "wild map". Riyadh keeps the original ids (p12, l3) so links shared before Hail was added still work.
+  function loadWildMap(mk, places, lines) {
+    const pre = mk === 'riyadh' ? '' : mk + '-';
     places.points.forEach(([name, ci, lat, lng, near, nearKm, desc], i) => {
       const cat = CATS[ci];
-      const item = addItem({ id: 'p' + i, type: 'point', name, ci, cat, lat, lng, near, nearKm, desc, latlng: [lat, lng] });
+      const item = addItem({ id: pre + 'p' + i, map: mk, type: 'point', name, ci, cat, lat, lng, near, nearKm, desc, latlng: [lat, lng] });
       item.marker = L.marker([lat, lng], { icon: pointIcon(cat), title: name, keyboard: false });
       item.marker.on('click', () => select(item, { fly: false }));
       item.marker.bindTooltip(esc(name || t('unnamed')), { direction: 'top', offset: [0, -8], className: 'tip' });
@@ -482,7 +502,7 @@
       for (let k = 1; k < pts.length; k++) length += haversine(pts[k - 1], pts[k]);
       const mid = pts[Math.floor(pts.length / 2)];
       const item = addItem({
-        id: 'l' + i, type: 'line', name, ci, cat, lat: mid[0], lng: mid[1], latlng: mid,
+        id: pre + 'l' + i, map: mk, type: 'line', name, ci, cat, lat: mid[0], lng: mid[1], latlng: mid,
         pts, bounds, length, poly, near: '', nearKm: null, desc: '',
       });
       poly.on('click', e => { L.DomEvent.stopPropagation(e); select(item, { fly: false }); });
@@ -492,7 +512,7 @@
     // Lines that share a name (a track drawn as several segments) – list only the first, but highlight all.
     const byName = new Map();
     for (const it of items) {
-      if (it.type !== 'line') continue;
+      if (it.type !== 'line' || it.map !== mk) continue;
       if (!it.name) { it.hidden = true; continue; }
       const key = it.ci + '|' + it.norm;
       if (byName.has(key)) { it.hidden = true; byName.get(key).siblings.push(it); }
@@ -508,17 +528,48 @@
       }
     }
     for (const it of items) {
-      if (it.type === 'line' && it.hidden && it.name) {
+      if (it.type === 'line' && it.map === mk && it.hidden && it.name) {
         const head = byName.get(it.ci + '|' + it.norm);
         it.head = head;
         it.poly.off('click').on('click', e => { L.DomEvent.stopPropagation(e); select(head, { fly: false }); });
       }
     }
-
-    if (regions) loadRegions(regions);
-    if (res) loadReserves(res);
-    if (sabil) loadSabil(sabil);
   }
+
+  // ---------------------------------------------------------------- choosing the wild map (Riyadh / Hail)
+  const activeMap = () => MAPS.find(m => m.key === state.map) || MAPS[0];
+  function updateMapChrome() {
+    if (!MAPS.length) return;
+    const m = activeMap();
+    document.title = t('mapTitle', m);
+    els.source.href = m.source;
+    els.source.textContent = `${t('mapTitle', m)} (Google My Maps)`;
+    els.mapSwitch.innerHTML = `<span class="ms-label">${esc(t('mapLabel'))}</span>` + MAPS.map(x =>
+      `<button class="ms-opt" data-map="${x.key}" aria-pressed="${x.key === m.key}">${esc(x[lang])}</button>`).join('');
+  }
+  function setMap(key, { fly = true } = {}) {
+    if (!MAPS.some(m => m.key === key)) key = MAPS[0].key;
+    state.map = key; store.set('map', key);
+    if (state.selected && state.selected.map && state.selected.map !== key) clearSelection();
+    matchedCache = null;
+    updateMapChrome();
+    refresh();
+    if (fly) map.flyToBounds(activeMap().bounds, { ...fitPadding(), maxZoom: 9, duration: .8 });
+  }
+  els.mapSwitch.addEventListener('click', e => {
+    const b = e.target.closest('.ms-opt'); if (b && b.dataset.map !== state.map) setMap(b.dataset.map);
+  });
+  function showChooser() {
+    els.chooserOpts.innerHTML = MAPS.map(m => `<button class="chooser-opt" data-map="${m.key}">
+      <span class="co-name">${esc(t('mapTitle', m))}</span><span class="co-count">${esc(t('mapCount', m.count))}</span></button>`).join('');
+    els.chooser.hidden = false;
+    els.chooserOpts.querySelector('.chooser-opt')?.focus();
+  }
+  els.chooserOpts.addEventListener('click', e => {
+    const b = e.target.closest('.chooser-opt'); if (!b) return;
+    els.chooser.hidden = true;
+    setMap(b.dataset.map);
+  });
 
   function loadRegions(data) {
     const pc = CAT.provinces, cc = CAT.cities;
@@ -647,6 +698,7 @@
     const tokens = full ? full.split(' ') : [];
     const out = [];
     for (const it of items) {
+      if (it.map && it.map !== state.map) continue;   // the other wild map's places
       const s = scoreItem(it, tokens, full);
       if (s > 0) out.push([it, s]);
     }
@@ -1429,6 +1481,8 @@
     baseLayers.forEach(l => { map.removeLayer(l); l.addTo(map).bringToBack(); });
     renderBasemapButtons();
     if (meMarker) meMarker.setTooltipContent(esc(t('youAreHere')));
+    updateMapChrome();
+    if (!els.chooser.hidden) showChooser();
   }
   els.lang.addEventListener('click', () => {
     lang = lang === 'ar' ? 'en' : 'ar'; store.set('lang', lang);
@@ -1445,7 +1499,9 @@
     if (!h) return;
     if (h.startsWith('@')) { const c = parseCoords(h.slice(1)); if (c) selectCoords(c[0], c[1]); return; }
     const it = byId(h);
-    if (it) select(it.head || it, { fly: true, updateHash: false });
+    if (!it) return;
+    if (it.map && it.map !== state.map) { els.chooser.hidden = true; setMap(it.map, { fly: false }); }
+    select(it.head || it, { fly: true, updateHash: false });
   }
   window.addEventListener('hashchange', fromHash);
 
@@ -1461,8 +1517,16 @@
       return;
     }
     setBasemap(state.basemap);
+    // A shared link to a place decides the map; otherwise use the remembered one, or ask on the first visit.
+    const linked = byId(decodeURIComponent(location.hash.slice(1)));
+    const firstVisit = !state.map && !(linked && linked.map);
+    if (linked && linked.map) state.map = linked.map;
+    if (!MAPS.some(m => m.key === state.map)) state.map = MAPS[0].key;
+    updateMapChrome();
     refresh();
+    if (!location.hash) map.fitBounds(activeMap().bounds, { ...fitPadding(), maxZoom: 9 });
     els.loading.classList.add('done');
+    if (firstVisit) showChooser();
     fromHash();
   })();
 })();

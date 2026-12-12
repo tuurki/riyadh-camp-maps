@@ -1,7 +1,9 @@
-# خريطة الرياض البرية · Riyadh Wild Map
+# الخرائط البرية · Saudi Wild Maps (Riyadh & Hail)
 
-An interactive, searchable map of **5,800+ desert locations around Riyadh**: mountains, valleys, wells, sand dunes, heritage sites, desert tracks and more. The data comes from the public Google My Maps
-[خريطة الرياض البرية](https://www.google.com/maps/d/viewer?mid=1zDvUx5fza1RvGTDpoDrx2YeMRrmvbNKe).
+An interactive, searchable map of **9,200+ desert locations around Riyadh and Hail**: mountains, valleys, wells, sand dunes, heritage sites, desert tracks and more. The data comes from the public Google My Maps
+[خريطة الرياض البرية](https://www.google.com/maps/d/viewer?mid=1zDvUx5fza1RvGTDpoDrx2YeMRrmvbNKe) and
+[خريطة حائل البرية](https://www.google.com/maps/d/viewer?mid=18fBeGiAoVbLTGNcJoXR2NQUpuaInXepi).
+On the first visit you choose Riyadh or Hail; a switcher at the top of the panel changes it later.
 
 ## Features
 
@@ -35,8 +37,9 @@ python3 -m http.server 8000
 ## Update the data
 
 ```bash
-python3 scripts/build_data.py --fetch   # re-download the KML from Google My Maps and rebuild data/*.json
-python3 scripts/build_data.py           # rebuild from data/source/riyadh-wild-map.kml
+python3 scripts/build_data.py --fetch   # re-download both KMLs from Google My Maps and rebuild data/*.json
+python3 scripts/build_data.py           # rebuild from data/source/<map>-wild-map.kml
+# To add another wild map, add it to MAPS in scripts/build_data.py.
 ```
 
 Regions and cities (`scripts/build_regions.py`, needs `pip install shapely`):
@@ -74,9 +77,10 @@ Enable it once under **Settings → Pages → Source: GitHub Actions**.
 | Path | What |
 | --- | --- |
 | `index.html`, `css/`, `js/app.js` | The website (Leaflet + Leaflet.markercluster + leaflet-rotate, no build step) |
-| `data/places.json` | Points: `[name, categoryIndex, lat, lng, nearestTown, nearestTownKm, description]` |
-| `data/lines.json` | Lines: `[name, categoryIndex, [[lat, lng], …]]` |
-| `data/source/riyadh-wild-map.kml` | Original KML export |
+| `data/maps.json` | The wild maps (key, names, source, bounds) |
+| `data/places-<map>.json` | Points: `[name, categoryIndex, lat, lng, nearestTown, nearestTownKm, description]` |
+| `data/lines-<map>.json` | Lines: `[name, categoryIndex, [[lat, lng], …]]` |
+| `data/source/<map>-wild-map.kml` | Original KML exports |
 | `data/regions.json` | 13 regions (simplified polygons) and major cities |
 | `data/sabil.json` | Free water points: `[name, note, lat, lng, nearestTown, km, dateAdded]` |
 | `data/reserves.json` | Reserves: boundaries, rules, permits, sources |

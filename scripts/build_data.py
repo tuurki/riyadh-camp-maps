@@ -1,9 +1,11 @@
 #!/usr/bin/env python3
-"""Convert the Google My Maps KML export into compact JSON used by the website.
+"""Convert the Google My Maps KML exports ("الخرائط البرية") into compact JSON used by the website.
+
+Each map in MAPS becomes data/places-<key>.json and data/lines-<key>.json, plus data/maps.json listing them.
 
 Usage:
-    python3 scripts/build_data.py            # use data/source/riyadh-wild-map.kml
-    python3 scripts/build_data.py --fetch    # re-download the KML from Google My Maps first
+    python3 scripts/build_data.py            # use data/source/<key>-wild-map.kml
+    python3 scripts/build_data.py --fetch    # re-download every KML from Google My Maps first
 """
 import json
 import math
@@ -12,10 +14,12 @@ import urllib.request
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
-MAP_ID = "1zDvUx5fza1RvGTDpoDrx2YeMRrmvbNKe"
-KML_URL = f"https://www.google.com/maps/d/kml?mid={MAP_ID}&forcekml=1"
+# The maps the site can switch between (same author, same folder layout). Order = order in the UI.
+MAPS = [
+    {"key": "riyadh", "ar": "الرياض", "en": "Riyadh", "mid": "1zDvUx5fza1RvGTDpoDrx2YeMRrmvbNKe"},
+    {"key": "hail", "ar": "حائل", "en": "Hail", "mid": "18fBeGiAoVbLTGNcJoXR2NQUpuaInXepi"},
+]
 ROOT = Path(__file__).resolve().parent.parent
-SRC = ROOT / "data" / "source" / "riyadh-wild-map.kml"
 OUT = ROOT / "data"
 NS = {"k": "http://www.opengis.net/kml/2.2"}
 
@@ -24,10 +28,12 @@ FOLDER_CATEGORY = {
     "أسماء رئيسة": "towns",
     "أسماء ثانوية": "local",
     "جبال": "mountains",
+    "تجمع مياه": "valleys",
     "تجمع مياه 1": "valleys",
     "تجمع مياه 2": "valleys",
     "موارد مياه": "water",
     "نفود": "dunes",
+    "النفود": "dunes",
     "مواقع اثرية": "heritage",
     "طرق صحراوية": "roads",
     "حدود": "boundaries",
@@ -69,22 +75,23 @@ def clean(s):
     return " ".join((s or "").split())
 
 
-def main():
-    if "--fetch" in sys.argv:
-        print(f"Downloading {KML_URL}")
-        SRC.parent.mkdir(parents=True, exist_ok=True)
-        with urllib.request.urlopen(KML_URL) as r:
-            SRC.write_bytes(r.read())
+def build_map(m, fetch=False):
+    src = ROOT / "data" / "source" / f"{m['key']}-wild-map.kml"
+    if fetch:
+        url = f"https://www.google.com/maps/d/kml?mid={m['mid']}&forcekml=1"
+        print(f"Downloading {url}")
+        src.parent.mkdir(parents=True, exist_ok=True)
+        with urllib.request.urlopen(url) as r:
+            src.write_bytes(r.read())
 
-    doc = ET.parse(SRC).getroot().find("k:Document", NS)
+    doc = ET.parse(src).getroot().find("k:Document", NS)
     title = clean(doc.findtext("k:name", namespaces=NS))
-
     points, lines = [], []
     for folder in doc.findall("k:Folder", NS):
         fname = clean(folder.findtext("k:name", namespaces=NS))
         cat = FOLDER_CATEGORY.get(fname)
         if cat is None:
-            print(f"warning: unknown folder {fname!r}, skipping")
+            print(f"warning: {m['key']}: unknown folder {fname!r}, skipping")
             continue
         for pm in folder.iter("{%s}Placemark" % NS["k"]):
             name = clean(pm.findtext("k:name", namespaces=NS))
@@ -100,7 +107,10 @@ def main():
                 pts = parse_coords(ls.text)
                 if len(pts) >= 2:
                     lines.append({"name": name, "cat": cat, "pts": pts})
+    return title, points, lines
 
+
+def write_map(m, title, points, lines):
     # Nearest town/village for each point (helps tell apart duplicate names).
     towns = [p for p in points if p["cat"] == "towns" and p["name"]]
     for p in points:
@@ -124,17 +134,37 @@ def main():
         for l in lines
     ]
     meta = {
-        "title": title,
-        "source": f"https://www.google.com/maps/d/viewer?mid={MAP_ID}",
+        "key": m["key"], "title": title,
+        "source": f"https://www.google.com/maps/d/viewer?mid={m['mid']}",
         "categories": CATEGORIES,
     }
 
     OUT.mkdir(exist_ok=True)
-    with open(OUT / "places.json", "w", encoding="utf-8") as f:
+    with open(OUT / f"places-{m['key']}.json", "w", encoding="utf-8") as f:
         json.dump({"meta": meta, "points": out_points}, f, ensure_ascii=False, separators=(",", ":"))
-    with open(OUT / "lines.json", "w", encoding="utf-8") as f:
+    with open(OUT / f"lines-{m['key']}.json", "w", encoding="utf-8") as f:
         json.dump({"lines": out_lines}, f, ensure_ascii=False, separators=(",", ":"))
-    print(f"{len(out_points)} points, {len(out_lines)} lines written to {OUT}")
+    lats = [p["lat"] for p in points]; lngs = [p["lng"] for p in points]
+    print(f"{m['key']}: {len(out_points)} points, {len(out_lines)} lines")
+    return {"key": m["key"], "ar": m["ar"], "en": m["en"], "title": title, "source": meta["source"],
+            "count": len(out_points),
+            # [[south, west], [north, east]] of the 2nd-98th percentile, so a few far-off pins don't widen the view
+            "bounds": [[pct(lats, .02), pct(lngs, .02)], [pct(lats, .98), pct(lngs, .98)]]}
+
+
+def pct(vals, q):
+    v = sorted(vals)
+    return round(v[min(len(v) - 1, int(q * len(v)))], 3)
+
+
+def main():
+    fetch = "--fetch" in sys.argv
+    index = []
+    for m in MAPS:
+        title, points, lines = build_map(m, fetch)
+        index.append(write_map(m, title, points, lines))
+    with open(OUT / "maps.json", "w", encoding="utf-8") as f:
+        json.dump({"maps": index}, f, ensure_ascii=False, separators=(",", ":"))
 
 
 if __name__ == "__main__":
