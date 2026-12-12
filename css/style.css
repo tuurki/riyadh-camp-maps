@@ -225,9 +225,6 @@ button, input, select { font: inherit; color: inherit; }
 
 .chip.extra { font-weight: 600; }
 .sat-actions { margin-top: 0; }
-.action.snap { background: #FFFC00; border-color: #E6E200; color: #111; }
-.action.snap:hover { background: #F2EF00; }
-.action.snap svg { fill: #fff; stroke: #111; stroke-width: 1.4; }
 .action.water { color: #0B57D0; }
 .action.water svg { fill: #1A73E8; }
 
