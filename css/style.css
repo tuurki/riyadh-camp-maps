@@ -254,6 +254,16 @@ button, input, select { font: inherit; color: inherit; }
 .zoom-group .fab + .fab { border-top: 1px solid #e8eaed; }
 
 .layer-picker { position: relative; }
+.compass-picker { position: relative; }
+#needle { transition: transform .2s ease; }
+.dir-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 6px; }
+.dir {
+  height: 36px; border: 1px solid var(--border); border-radius: 8px; background: var(--surface);
+  font-size: 14px; cursor: pointer;
+}
+.dir:hover { background: var(--surface-2); }
+.dir[aria-pressed="true"] { background: var(--accent-soft); border-color: #c6dafc; color: var(--accent); font-weight: 600; }
+.rotate-hint { margin: 10px 2px 0; font-size: 12.5px; color: var(--text-2); line-height: 1.5; }
 .layer-menu {
   position: absolute; bottom: 0; inset-inline-end: 54px;
   width: 260px; padding: 12px; border-radius: 12px;

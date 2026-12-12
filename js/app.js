@@ -39,6 +39,8 @@
       website: 'الموقع الرسمي', sources: 'المصادر', checkOfficial: d => `جُمعت هذه المعلومات من مصادر رسمية وعامة بتاريخ ${d}. الأنظمة تتغير، فتأكد من الجهة الرسمية قبل الزيارة.`,
       secondary: 'مصدر غير رسمي', noInfo: 'لم نجد معلومات منشورة.',
       pointOnly: 'حدود المحمية غير متوفرة، يظهر موقعها فقط.',
+      mapDirection: 'اتجاه الخريطة', topOfMap: 'أعلى الخريطة', dirN: 'الشمال', dirE: 'الشرق', dirS: 'الجنوب', dirW: 'الغرب',
+      rotateHint: 'أو دوّر الخريطة بحرّية: بإصبعين على الجوال، أو بالضغط على Shift مع السحب على الكمبيوتر.',
       satTitle: 'صور الأقمار الصناعية', satTrue: 'الصورة الطبيعية', satWater: 'مؤشر المياه (NDWI)',
       satHint: 'أحدث صورة من القمر الصناعي Sentinel-2 خلال آخر ٢٠ يوماً (غيوم أقل من ٣٠٪). في مؤشر المياه يظهر الماء باللون الأزرق، وتفيد لمعرفة امتلاء الروضات والخباري والسدود بعد المطر. يمكنك هناك قياس المسافات والمساحات ومقارنة تاريخين.',
       satSource: 'من متصفح كوبرنيكوس التابع لوكالة الفضاء الأوروبية',
@@ -105,6 +107,8 @@
       website: 'Official website', sources: 'Sources', checkOfficial: d => `Collected from official and public sources on ${d}. Rules change, so confirm with the official authority before you visit.`,
       secondary: 'non-official source', noInfo: 'No published information found.',
       pointOnly: 'The reserve boundary is not available; only its location is shown.',
+      mapDirection: 'Map direction', topOfMap: 'Top of the map', dirN: 'North', dirE: 'East', dirS: 'South', dirW: 'West',
+      rotateHint: 'Or rotate freely: two fingers on a phone, or hold Shift and drag on a computer.',
       satTitle: 'Satellite images', satTrue: 'True colour', satWater: 'Water index (NDWI)',
       satHint: 'The latest Sentinel-2 image from the last 20 days (under 30% cloud). In the water index, water shows in blue, which helps you see whether rawdas, khabras and dams filled after rain. There you can also measure distances and areas and compare two dates.',
       satSource: 'Opens the European Space Agency’s Copernicus Browser',
@@ -287,7 +291,7 @@
     count: $('resultCount'), inView: $('inView'), sort: $('sort'), list: $('list'), empty: $('empty'),
     detail: $('detail'), lang: $('langToggle'), source: $('sourceLink'), toast: $('toast'), loading: $('loading'),
     locate: $('locate'), layerBtn: $('layerBtn'), layerMenu: $('layerMenu'), basemaps: $('basemaps'),
-    showLabels: $('showLabels'), handle: $('sheetHandle'), zoomIn: $('zoomIn'), zoomOut: $('zoomOut'),
+    showLabels: $('showLabels'), compass: $('compass'), compassMenu: $('compassMenu'), dirGrid: $('dirGrid'), needle: $('needle'), handle: $('sheetHandle'), zoomIn: $('zoomIn'), zoomOut: $('zoomOut'),
   };
   const isMobile = () => window.matchMedia('(max-width: 720px)').matches;
 
@@ -332,6 +336,12 @@
     maxZoom: 19,
     worldCopyJump: true,
     preferCanvas: false,
+    // leaflet-rotate: two-finger rotation on touch screens, Shift+drag on desktop
+    rotate: true,
+    touchRotate: true,
+    shiftKeyRotate: true,
+    rotateControl: false,
+    bearing: 0,
   }).setView([24.3, 45.6], 6);
 
   let attribution = L.control.attribution({ prefix: false, position: 'topright' }).addTo(map);
@@ -961,7 +971,13 @@
   }
   function flyToVisible(latlng, zoom) {
     const c = covered();
-    const shift = L.point((c.right - c.left) / 2, (c.bottom - c.top) / 2);
+    let shift = L.point((c.right - c.left) / 2, (c.bottom - c.top) / 2);
+    // On a rotated map, screen offsets must be turned back into map (projected) space.
+    const bearing = typeof map.getBearing === 'function' ? map.getBearing() * Math.PI / 180 : 0;
+    if (bearing) {
+      const cos = Math.cos(-bearing), sin = Math.sin(-bearing);
+      shift = L.point(shift.x * cos - shift.y * sin, shift.x * sin + shift.y * cos);
+    }
     const target = map.unproject(map.project(latlng, zoom).add(shift), zoom);
     map.flyTo(target, zoom, { duration: .8 });
   }
@@ -1305,7 +1321,7 @@
   // ---------------------------------------------------------------- map controls
   els.zoomIn.addEventListener('click', () => map.zoomIn());
   els.zoomOut.addEventListener('click', () => map.zoomOut());
-  els.layerBtn.addEventListener('click', e => { e.stopPropagation(); els.layerMenu.hidden = !els.layerMenu.hidden; });
+  els.layerBtn.addEventListener('click', e => { e.stopPropagation(); if (els.compassMenu) els.compassMenu.hidden = true; els.layerMenu.hidden = !els.layerMenu.hidden; });
   document.addEventListener('click', e => { if (!els.layerMenu.hidden && !e.target.closest('.layer-picker')) els.layerMenu.hidden = true; });
   function renderBasemapButtons() {
     els.basemaps.innerHTML = ['streets', 'satellite', 'terrain'].map(k =>
@@ -1314,6 +1330,31 @@
   els.basemaps.addEventListener('click', e => { const b = e.target.closest('.basemap'); if (b) setBasemap(b.dataset.key, true); });
   els.showLabels.checked = state.labels;
   els.showLabels.addEventListener('change', () => { state.labels = els.showLabels.checked; store.set('labels', state.labels); renderLabels(); if (state.labels && map.getZoom() < 12) map.setZoom(12); });
+
+  // ---------------------------------------------------------------- map direction (rotation)
+  // leaflet-rotate bearing B puts compass direction (360 - B) at the top: B=90 → west up, 180 → south up.
+  const canRotate = typeof map.setBearing === 'function';
+  function topDirection() { return canRotate ? (360 - Math.round(map.getBearing())) % 360 : 0; }
+  function syncCompass() {
+    const b = canRotate ? map.getBearing() : 0;
+    els.needle.style.transform = `rotate(${b}deg)`;   // the needle keeps pointing at north on screen
+    els.compass.classList.toggle('on', Math.round(b) % 360 !== 0);
+    const top = topDirection();
+    els.dirGrid.querySelectorAll('.dir').forEach(d => d.setAttribute('aria-pressed', String(+d.dataset.dir === top)));
+  }
+  if (canRotate) {
+    map.on('rotate', syncCompass);
+    els.compass.addEventListener('click', e => { e.stopPropagation(); els.layerMenu.hidden = true; els.compassMenu.hidden = !els.compassMenu.hidden; syncCompass(); });
+    els.dirGrid.addEventListener('click', e => {
+      const d = e.target.closest('.dir'); if (!d) return;
+      map.setBearing((360 - +d.dataset.dir) % 360);
+      syncCompass();
+    });
+    document.addEventListener('click', e => { if (!els.compassMenu.hidden && !e.target.closest('.compass-picker')) els.compassMenu.hidden = true; });
+    syncCompass();
+  } else {
+    els.compass.hidden = true;   // plugin failed to load: keep a normal north-up map
+  }
 
   // ---------------------------------------------------------------- my location
   // A distinct "you are here" marker: dark disc with a person glyph and a pulsing magenta halo,

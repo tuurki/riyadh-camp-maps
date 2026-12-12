@@ -19,6 +19,7 @@ An interactive, searchable map of **5,800+ desert locations around Riyadh**: mou
 - **Satellite images**: every place links to the latest Sentinel-2 image (last 20 days, under 30% cloud) in ESA's Copernicus Browser, in true colour and as a water index (NDWI) where water shows blue
 - **Regions and major cities**: all 13 administrative regions (boundaries, capital, area, how many places of this map fall inside) and 41 major cities
 - **Nature reserves**: 8 royal reserves and 10 National Center for Wildlife protected areas with boundaries, what is allowed / not allowed, permit requirements and official links; any place inside a reserve shows a notice
+- **Map direction**: a compass button to put north, east, south or west at the top, plus free rotation (two fingers on a phone, Shift+drag on a computer), via leaflet-rotate
 - Optional place-name labels on the map
 - Arabic / English UI; mobile layout with a bottom sheet
 
@@ -72,7 +73,7 @@ Enable it once under **Settings → Pages → Source: GitHub Actions**.
 
 | Path | What |
 | --- | --- |
-| `index.html`, `css/`, `js/app.js` | The website (Leaflet + Leaflet.markercluster, no build step) |
+| `index.html`, `css/`, `js/app.js` | The website (Leaflet + Leaflet.markercluster + leaflet-rotate, no build step) |
 | `data/places.json` | Points: `[name, categoryIndex, lat, lng, nearestTown, nearestTownKm, description]` |
 | `data/lines.json` | Lines: `[name, categoryIndex, [[lat, lng], …]]` |
 | `data/source/riyadh-wild-map.kml` | Original KML export |
