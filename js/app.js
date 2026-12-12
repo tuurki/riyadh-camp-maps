@@ -39,6 +39,7 @@
       website: 'الموقع الرسمي', sources: 'المصادر', checkOfficial: d => `جُمعت هذه المعلومات من مصادر رسمية وعامة بتاريخ ${d}. الأنظمة تتغير، فتأكد من الجهة الرسمية قبل الزيارة.`,
       secondary: 'مصدر غير رسمي', noInfo: 'لم نجد معلومات منشورة.',
       pointOnly: 'حدود المحمية غير متوفرة، يظهر موقعها فقط.',
+      snapHint: 'شاهد سنابات الناس المنشورة حول هذا الموقع على خريطة سناب شات قبل أن تذهب',
       satTitle: 'صور الأقمار الصناعية', satTrue: 'الصورة الطبيعية', satWater: 'مؤشر المياه (NDWI)',
       satHint: 'أحدث صورة من القمر الصناعي Sentinel-2 خلال آخر ٢٠ يوماً (غيوم أقل من ٣٠٪). في مؤشر المياه يظهر الماء باللون الأزرق، وتفيد لمعرفة امتلاء الروضات والخباري والسدود بعد المطر. يمكنك هناك قياس المسافات والمساحات ومقارنة تاريخين.',
       satSource: 'من متصفح كوبرنيكوس التابع لوكالة الفضاء الأوروبية',
@@ -105,6 +106,7 @@
       website: 'Official website', sources: 'Sources', checkOfficial: d => `Collected from official and public sources on ${d}. Rules change, so confirm with the official authority before you visit.`,
       secondary: 'non-official source', noInfo: 'No published information found.',
       pointOnly: 'The reserve boundary is not available; only its location is shown.',
+      snapHint: 'See public Snaps posted around this place on Snapchat’s Snap Map before you go',
       satTitle: 'Satellite images', satTrue: 'True colour', satWater: 'Water index (NDWI)',
       satHint: 'The latest Sentinel-2 image from the last 20 days (under 30% cloud). In the water index, water shows in blue, which helps you see whether rawdas, khabras and dams filled after rain. There you can also measure distances and areas and compare two dates.',
       satSource: 'Opens the European Space Agency’s Copernicus Browser',
@@ -175,6 +177,7 @@
     pin: ICONS.local,
     nav: 'M12 2 4.5 20.29l.71.71L12 18l6.79 3 .71-.71z',
     ruler: 'M21 6H3c-1.1 0-2 .9-2 2v8c0 1.1.9 2 2 2h18c1.1 0 2-.9 2-2V8c0-1.1-.9-2-2-2zm0 10H3V8h2v4h2V8h2v4h2V8h2v4h2V8h2v4h2V8h2v8z',
+    ghost: 'M12 2.5c-3.3 0-5.6 2.5-5.6 5.6v2.2c-.5.2-1.3.1-1.8-.1-.6-.2-1 .6-.5 1 .7.5 1.9.9 2.2 1.4.3.6-.9 2.5-3.3 3.4-.4.2-.4.7 0 .9.8.3 1.9.4 2.2.8.2.4.1 1.1.6 1.2.6.1 1.5-.3 2.6.1 1.2.4 2 1.9 3.6 1.9s2.4-1.5 3.6-1.9c1.1-.4 2-.1 2.6-.1.5-.1.4-.8.6-1.2.3-.4 1.4-.5 2.2-.8.4-.2.4-.7 0-.9-2.4-.9-3.6-2.8-3.3-3.4.3-.5 1.5-.9 2.2-1.4.5-.4.1-1.2-.5-1-.5.2-1.3.3-1.8.1V8.1c0-3.1-2.3-5.6-5.6-5.6z',
     close: 'M19 6.41 17.59 5 12 10.59 6.41 5 5 6.41 10.59 12 5 17.59 6.41 19 12 13.41 17.59 19 19 17.59 13.41 12z',
     warn: 'M1 21h22L12 2 1 21zm12-3h-2v-2h2v2zm0-4h-2v-4h2v4z',
     check: 'M9 16.17 4.83 12l-1.42 1.41L9 19 21 7l-1.41-1.41z',
@@ -871,6 +874,8 @@
   }
 
   function gmapsLink(lat, lng) { return `https://www.google.com/maps/search/?api=1&query=${lat},${lng}`; }
+  // Snap Map: see public Snaps posted around the place. Format: map.snapchat.com/@lat,lng,zoomz
+  function snapLink(lat, lng, zoom) { return `https://map.snapchat.com/@${lat.toFixed(6)},${lng.toFixed(6)},${zoom.toFixed(2)}z`; }
   function dirLink(lat, lng) { return `https://www.google.com/maps/dir/?api=1&destination=${lat},${lng}`; }
 
   function select(it, { fly = true, updateHash = true } = {}) {
@@ -1020,6 +1025,7 @@
       ${showActions ? `<div class="actions">
         <a class="action primary" target="_blank" rel="noopener" href="${dirLink(it.lat, it.lng)}">${svg(UI_ICONS.directions)}${esc(t('directions'))}</a>
         <a class="action" target="_blank" rel="noopener" href="${gmapsLink(it.lat, it.lng)}">${svg(UI_ICONS.open)}Google Maps</a>
+        <a class="action snap" target="_blank" rel="noopener" title="${esc(t('snapHint'))}" href="${snapLink(it.lat, it.lng, it.kind === 'reserve' ? 9 : it.type === 'city' ? 11 : it.type === 'line' ? 12 : 14)}">${svg(UI_ICONS.ghost)}Snap Map</a>
         <button class="action" data-act="copy">${svg(UI_ICONS.copy)}${esc(t('copy'))}</button>
         ${it.type !== 'me' ? `<button class="action" data-act="share">${svg(UI_ICONS.share)}${esc(t('share'))}</button>` : ''}
       </div>` : ''}
